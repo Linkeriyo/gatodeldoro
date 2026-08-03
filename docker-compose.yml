@@ -2,8 +2,6 @@ services:
   musicbot:
     build:
       context: .
-    env_file:
-      - .env
     environment:
       DISCORD_TOKEN: ${DISCORD_TOKEN}
       DISCORD_GUILD_ID: ${DISCORD_GUILD_ID:-0}
