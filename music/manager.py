@@ -8,6 +8,12 @@ from .models import Track
 from .player import GuildPlayer
 from .resolver import TrackResolver
 
+# Reactions added to the "now playing" message; also used to recognize control clicks.
+PAUSE_EMOJI = "\u23f8\ufe0f"  # ⏸️
+SKIP_EMOJI = "\u23ed\ufe0f"  # ⏭️
+STOP_EMOJI = "\u23f9\ufe0f"  # ⏹️
+NOW_PLAYING_EMOJIS = (PAUSE_EMOJI, SKIP_EMOJI, STOP_EMOJI)
+
 
 class MusicManager:
     """Owns one GuildPlayer per guild and resolves queries into Track objects."""
@@ -28,9 +34,51 @@ class MusicManager:
         self._alone_disconnect_timeout_seconds = max(0, alone_disconnect_timeout_seconds)
         self._idle_disconnect_tasks: Dict[int, asyncio.Task] = {}
         self._alone_disconnect_tasks: Dict[int, asyncio.Task] = {}
+        self._text_channels: Dict[int, discord.abc.Messageable] = {}
+        self._now_playing_messages: Dict[int, discord.Message] = {}
 
     def resolve_track(self, query: str, requester: str) -> Track:
         return self._resolver.resolve(query, requester)
+
+    def set_text_channel(self, guild_id: int, channel: discord.abc.Messageable) -> None:
+        """Remembers which text channel to post "now playing" announcements in for a guild."""
+        self._text_channels[guild_id] = channel
+
+    def is_now_playing_message(self, guild_id: int, message_id: int) -> bool:
+        message = self._now_playing_messages.get(guild_id)
+        return message is not None and message.id == message_id
+
+    async def announce_now_playing(self, guild_id: int, track: Track) -> None:
+        """Posts a "now playing" message with pause/skip/stop reactions, replacing any prior one."""
+        channel = self._text_channels.get(guild_id)
+        if channel is None:
+            return
+
+        await self._delete_now_playing_message(guild_id)
+
+        try:
+            message = await channel.send(
+                f"\U0001f3b6 Now playing: **{track.title}** (requested by {track.requester})"
+            )
+        except discord.HTTPException as exc:
+            print(f"Failed to send now-playing message in guild {guild_id}: {exc}")
+            return
+
+        self._now_playing_messages[guild_id] = message
+        for emoji in NOW_PLAYING_EMOJIS:
+            try:
+                await message.add_reaction(emoji)
+            except discord.HTTPException as exc:
+                print(f"Failed to add reaction {emoji!r} in guild {guild_id}: {exc}")
+
+    async def _delete_now_playing_message(self, guild_id: int) -> None:
+        message = self._now_playing_messages.pop(guild_id, None)
+        if message is None:
+            return
+        try:
+            await message.delete()
+        except discord.HTTPException:
+            pass
 
     def get_player(self, guild: discord.Guild) -> GuildPlayer:
         player = self._players.get(guild.id)
@@ -123,6 +171,8 @@ class MusicManager:
         if player.play_next_in_queue():
             self._cancel_idle_disconnect(guild_id)
             await self._evaluate_alone_disconnect(guild_id)
+            if player.state.current_track is not None:
+                await self.announce_now_playing(guild_id, player.state.current_track)
             return
 
         self._schedule_idle_disconnect(guild_id)
@@ -143,6 +193,7 @@ class MusicManager:
         self._cancel_idle_disconnect(guild_id)
         self._cancel_alone_disconnect(guild_id)
         self._players.pop(guild_id, None)
+        self._now_playing_messages.pop(guild_id, None)
 
     def _schedule_idle_disconnect(self, guild_id: int) -> None:
         self._cancel_idle_disconnect(guild_id)
@@ -223,6 +274,7 @@ class MusicManager:
 
         self._cancel_idle_disconnect(guild_id)
         self._cancel_alone_disconnect(guild_id)
+        await self._delete_now_playing_message(guild_id)
 
         voice_client = player.voice_client
         player.stop_and_clear()

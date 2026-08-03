@@ -6,7 +6,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from music.manager import MusicManager
+from music.manager import PAUSE_EMOJI, SKIP_EMOJI, STOP_EMOJI, MusicManager
 
 
 class MusicCog(commands.Cog):
@@ -15,6 +15,49 @@ class MusicCog(commands.Cog):
     def __init__(self, bot: commands.Bot, music: MusicManager) -> None:
         self.bot = bot
         self.music = music
+
+    @commands.Cog.listener()
+    async def on_raw_reaction_add(self, payload: discord.RawReactionActionEvent) -> None:
+        """Handles clicks on the pause/skip/stop reactions of a "now playing" message."""
+        if payload.guild_id is None or payload.member is None or payload.member.bot:
+            return
+        if not self.music.is_now_playing_message(payload.guild_id, payload.message_id):
+            return
+
+        emoji = str(payload.emoji)
+        if emoji not in (PAUSE_EMOJI, SKIP_EMOJI, STOP_EMOJI):
+            return
+
+        guild = self.bot.get_guild(payload.guild_id)
+        if guild is None:
+            return
+
+        player = self.music.get_player(guild)
+        if emoji == PAUSE_EMOJI:
+            if player.voice_client is not None and player.voice_client.is_paused():
+                player.resume()
+            else:
+                player.pause()
+        elif emoji == SKIP_EMOJI:
+            player.skip()
+        elif emoji == STOP_EMOJI:
+            await self.music.disconnect_guild(guild.id, reason="stop reaction")
+
+        await self._remove_user_reaction(payload)
+
+    async def _remove_user_reaction(self, payload: discord.RawReactionActionEvent) -> None:
+        """Removes the clicking user's reaction so the control can be clicked again."""
+        channel = self.bot.get_channel(payload.channel_id)
+        if channel is None:
+            try:
+                channel = await self.bot.fetch_channel(payload.channel_id)
+            except discord.HTTPException:
+                return
+        try:
+            message = await channel.fetch_message(payload.message_id)
+            await message.remove_reaction(payload.emoji, payload.member)
+        except discord.HTTPException:
+            pass
 
     async def _ensure_voice_connection(self, interaction: discord.Interaction) -> Optional[discord.VoiceClient]:
         """Joins (or moves to) the invoking user's voice channel, if possible."""
@@ -49,6 +92,8 @@ class MusicCog(commands.Cog):
             await interaction.followup.send(str(exc), ephemeral=True)
             return
 
+        self.music.set_text_channel(interaction.guild.id, interaction.channel)
+
         player = self.music.get_player(interaction.guild)
         if player.is_busy():
             player.enqueue(track)
@@ -58,6 +103,7 @@ class MusicCog(commands.Cog):
 
         player.play_now(track)
         self.music.notify_playback_started(interaction.guild.id)
+        await self.music.announce_now_playing(interaction.guild.id, track)
         await interaction.followup.send(f"Now playing: {track.title}", ephemeral=True)
 
     @app_commands.command(name="pause", description="Pause the current track.")
