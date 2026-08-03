@@ -1,0 +1,13 @@
+services:
+  musicbot:
+    build:
+      context: .
+    env_file:
+      - .env
+    environment:
+      DISCORD_TOKEN: ${DISCORD_TOKEN}
+      DISCORD_GUILD_ID: ${DISCORD_GUILD_ID:-0}
+      AUDIO_TARGET_KBPS: ${AUDIO_TARGET_KBPS:-64}
+      IDLE_DISCONNECT_TIMEOUT_SECONDS: ${IDLE_DISCONNECT_TIMEOUT_SECONDS:-120}
+      ALONE_DISCONNECT_TIMEOUT_SECONDS: ${ALONE_DISCONNECT_TIMEOUT_SECONDS:-10}
+    restart: unless-stopped
