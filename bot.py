@@ -6,11 +6,23 @@ from typing import Optional
 import discord
 from discord.ext import commands
 
+from cogs.admin_commands import AdminCog
 from cogs.music_commands import MusicCog
 from music.manager import MusicManager
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 GUILD_ID = int(os.getenv("DISCORD_GUILD_ID", "0")) or None
+
+
+def _parse_optional_int_env(name: str) -> Optional[int]:
+    value = os.getenv(name)
+    if not value:
+        return None
+    try:
+        return int(value)
+    except ValueError:
+        print(f"Invalid {name}={value!r}; ignoring.")
+        return None
 
 
 def _parse_non_negative_int_env(name: str, default: int) -> int:
@@ -39,6 +51,7 @@ def _parse_bounded_int_env(name: str, default: int, minimum: int, maximum: int) 
 IDLE_DISCONNECT_TIMEOUT_SECONDS = _parse_non_negative_int_env("IDLE_DISCONNECT_TIMEOUT_SECONDS", 120)
 ALONE_DISCONNECT_TIMEOUT_SECONDS = _parse_non_negative_int_env("ALONE_DISCONNECT_TIMEOUT_SECONDS", 10)
 AUDIO_TARGET_KBPS = _parse_bounded_int_env("AUDIO_TARGET_KBPS", 64, 16, 128)
+ADMIN_USER_ID = _parse_optional_int_env("ADMIN_USER_ID")
 
 
 class MusicBot(commands.Bot):
@@ -62,6 +75,7 @@ class MusicBot(commands.Bot):
             source_target_abr_kbps=AUDIO_TARGET_KBPS,
         )
         await self.add_cog(MusicCog(self, self.music))
+        await self.add_cog(AdminCog(self, ADMIN_USER_ID))
 
     async def on_ready(self) -> None:
         print(f"Logged in as {self.user} (ID: {self.user.id})")
