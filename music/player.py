@@ -64,6 +64,19 @@ class GuildPlayer:
     def queue_snapshot(self) -> List[Track]:
         return list(self.state.queue)
 
+    def move_track(self, from_position: int, to_position: int) -> Optional[Track]:
+        """Moves the queued track at 1-based `from_position` to 1-based `to_position`.
+
+        Returns the moved track, or None if either position is out of range.
+        """
+        queue = self.state.queue
+        if not (1 <= from_position <= len(queue)) or not (1 <= to_position <= len(queue)):
+            return None
+        track = queue[from_position - 1]
+        del queue[from_position - 1]
+        queue.insert(to_position - 1, track)
+        return track
+
     def play_now(self, track: Track, start_seconds: int = 0) -> None:
         """Starts playing `track` immediately, interrupting anything already playing."""
         voice_client = self.voice_client

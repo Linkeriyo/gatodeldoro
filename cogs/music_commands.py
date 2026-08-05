@@ -158,6 +158,20 @@ class MusicCog(commands.Cog):
         await self.music.disconnect_guild(interaction.guild.id, reason="manual stop command")
         await interaction.response.send_message("Stopped playback and disconnected.", ephemeral=True)
 
+    @app_commands.command(name="move", description="Move a queued song from one position to another.")
+    async def move(self, interaction: discord.Interaction, from_position: int, to_position: int) -> None:
+        player = self.music.get_player(interaction.guild)
+        track = player.move_track(from_position, to_position)
+        if track is None:
+            await interaction.response.send_message(
+                f"Invalid position. The queue currently has {len(player.queue_snapshot())} song(s).",
+                ephemeral=True,
+            )
+            return
+        await interaction.response.send_message(
+            f"Moved '{track.title}' from position {from_position} to {to_position}.", ephemeral=True
+        )
+
     @app_commands.command(name="queue", description="Show the next songs in the queue.")
     async def queue(self, interaction: discord.Interaction) -> None:
         player = self.music.get_player(interaction.guild)
