@@ -1,12 +1,13 @@
 """Slash commands for bot administration, restricted to a configured admin user."""
 import asyncio
 import os
-import sys
 from typing import Optional
 
 import discord
 from discord import app_commands
 from discord.ext import commands
+
+from music.ytdlp_updater import update_yt_dlp
 
 
 class AdminCog(commands.Cog):
@@ -29,23 +30,12 @@ class AdminCog(commands.Cog):
 
         await interaction.response.defer(ephemeral=True)
 
-        process = await asyncio.create_subprocess_exec(
-            sys.executable,
-            "-m",
-            "pip",
-            "install",
-            "--upgrade",
-            "yt-dlp",
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.STDOUT,
-        )
-        stdout, _ = await process.communicate()
-        output = stdout.decode(errors="replace").strip()
+        success, output = await update_yt_dlp()
 
-        if process.returncode != 0:
+        if not success:
             truncated = output[-1500:] if output else "No output."
             await interaction.followup.send(
-                f"Failed to update yt-dlp (exit code {process.returncode}):\n```\n{truncated}\n```",
+                f"Failed to update yt-dlp:\n```\n{truncated}\n```",
                 ephemeral=True,
             )
             return

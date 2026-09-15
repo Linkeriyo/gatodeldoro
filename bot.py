@@ -9,6 +9,7 @@ from discord.ext import commands
 from cogs.admin_commands import AdminCog
 from cogs.music_commands import MusicCog
 from music.manager import MusicManager
+from music.ytdlp_updater import update_yt_dlp
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 GUILD_ID = int(os.getenv("DISCORD_GUILD_ID", "0")) or None
@@ -67,6 +68,12 @@ class MusicBot(commands.Bot):
         self._sync_task: Optional[asyncio.Task] = None
 
     async def setup_hook(self) -> None:
+        success, output = await update_yt_dlp()
+        if success:
+            print(f"yt-dlp update check complete:\n{output}")
+        else:
+            print(f"yt-dlp update failed:\n{output}")
+
         self.music = MusicManager(
             asyncio.get_running_loop(),
             idle_disconnect_timeout_seconds=IDLE_DISCONNECT_TIMEOUT_SECONDS,

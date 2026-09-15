@@ -141,7 +141,7 @@ class MusicCog(commands.Cog):
             return
         await interaction.response.send_message("Skipped the current track.", ephemeral=True)
 
-    @app_commands.command(name="volume", description="Set the playback volume (0-200%, logarithmic scale).")
+    @app_commands.command(name="volume", description="Set the playback volume (0-200%).")
     async def volume(self, interaction: discord.Interaction, percentage: app_commands.Range[int, 0, 200]) -> None:
         player = self.music.get_player(interaction.guild)
         player.set_volume(percentage)
