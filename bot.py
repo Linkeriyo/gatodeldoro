@@ -1,10 +1,12 @@
 """Discord music bot entrypoint: bot lifecycle, cog loading, and slash-command sync."""
 import asyncio
 import os
+from datetime import time as dt_time
 from typing import Optional
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import discord
-from discord.ext import commands
+from discord.ext import commands, tasks
 
 from cogs.admin_commands import AdminCog
 from cogs.music_commands import MusicCog
@@ -49,10 +51,34 @@ def _parse_bounded_int_env(name: str, default: int, minimum: int, maximum: int) 
     return parsed
 
 
+def _parse_daily_restart_time_env(name: str, default: str, tzinfo: ZoneInfo) -> dt_time:
+    value = os.getenv(name, default)
+    try:
+        hour_str, minute_str = value.split(":")
+        hour, minute = int(hour_str), int(minute_str)
+        if not (0 <= hour <= 23 and 0 <= minute <= 59):
+            raise ValueError
+    except ValueError:
+        print(f"Invalid {name}={value!r}; using default {default}.")
+        hour, minute = (int(part) for part in default.split(":"))
+    return dt_time(hour=hour, minute=minute, tzinfo=tzinfo)
+
+
+def _parse_timezone_env(name: str, default: str) -> ZoneInfo:
+    value = os.getenv(name, default)
+    try:
+        return ZoneInfo(value)
+    except ZoneInfoNotFoundError:
+        print(f"Invalid {name}={value!r}; using default {default}.")
+        return ZoneInfo(default)
+
+
 IDLE_DISCONNECT_TIMEOUT_SECONDS = _parse_non_negative_int_env("IDLE_DISCONNECT_TIMEOUT_SECONDS", 120)
 ALONE_DISCONNECT_TIMEOUT_SECONDS = _parse_non_negative_int_env("ALONE_DISCONNECT_TIMEOUT_SECONDS", 10)
 AUDIO_TARGET_KBPS = _parse_bounded_int_env("AUDIO_TARGET_KBPS", 64, 16, 128)
 ADMIN_USER_ID = _parse_optional_int_env("ADMIN_USER_ID")
+DAILY_RESTART_TZ = _parse_timezone_env("DAILY_RESTART_TZ", "UTC")
+DAILY_RESTART_TIME = _parse_daily_restart_time_env("DAILY_RESTART_TIME", "06:00", DAILY_RESTART_TZ)
 
 
 class MusicBot(commands.Bot):
@@ -83,6 +109,7 @@ class MusicBot(commands.Bot):
         )
         await self.add_cog(MusicCog(self, self.music))
         await self.add_cog(AdminCog(self, ADMIN_USER_ID))
+        self._daily_restart.start()
 
     async def on_ready(self) -> None:
         print(f"Logged in as {self.user} (ID: {self.user.id})")
@@ -111,6 +138,15 @@ class MusicBot(commands.Bot):
             self._commands_synced = True
         except Exception as exc:
             print(f"Command sync failed: {exc}")
+
+    @tasks.loop(time=DAILY_RESTART_TIME)
+    async def _daily_restart(self) -> None:
+        print(f"Daily restart scheduled at {DAILY_RESTART_TIME} ({DAILY_RESTART_TZ.key}); shutting down for restart.")
+        # See fixytdlp in admin_commands.py: close() exits the process, and Docker's
+        # `restart: unless-stopped` policy is what actually performs the restart.
+        loop = asyncio.get_running_loop()
+        loop.call_later(5, lambda: os._exit(0))
+        await self.close()
 
     async def _sync_commands(self) -> None:
         """Publishes slash commands globally and clears any stale guild-specific overrides."""
