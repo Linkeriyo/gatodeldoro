@@ -11,7 +11,7 @@ FFMPEG_RECONNECT_OPTIONS = (
     "-reconnect_delay_max 5 "
     "-user_agent \"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36\" "
-    "-headers \"Referer: https://www.youtube.com/\\r\\nOrigin: https://www.youtube.com\\r\\n\""
+    "-headers \"Referer: https://www.youtube.com/\r\nOrigin: https://www.youtube.com\r\n\""
 )
 FFMPEG_OUTPUT_OPTIONS = "-vn -bufsize 2048k"
 
